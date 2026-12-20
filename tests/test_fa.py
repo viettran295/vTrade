@@ -1,61 +1,131 @@
+import asyncio
+import concurrent.futures
 import polars as pl
-from fundamental import FinancialStatement, BalanceSheet, IncomeStatement, IndustryRatios
-from fundamental.common import FinancialFacts
 from strategy import StrategyCrossingMA
 from utils.comm_interface import HttpComm
 
 
-def test_financial_statement_liquidity():
-    fs = FinancialStatement(
-        balance_sheet=[
-            BalanceSheet(
-                current_assets=1200000000,
-                current_liabilities=600000000,
-                inventory=150000000,
-                total_assets=3000000000,
-                total_liabilities=1500000000,
-                total_equity=1500000000,
-                financial_facts=FinancialFacts(end_date="2024-03-31", fiscal_period="Q1"),
-            )
-        ],
-        income_statement=[
-            IncomeStatement(
-                total_revenue=2500000000,
-                net_income=450000000,
-                financial_facts=FinancialFacts(end_date="2024-03-31", fiscal_period="Q1"),
-            )
-        ],
-        industry_ratios=IndustryRatios(
-            current_ratio=1.45,
-            quick_ratio=1.05,
-            debt_to_equity_ratio=0.85,
-        ),
+def _run_coro(coro):
+    """Run an async coroutine even if an event loop is already active."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+def test_app_layout_and_callbacks_load():
+    import app as vtrade_app
+
+    assert vtrade_app.app is not None
+    assert vtrade_app.rc.tabs.financial_ratios is vtrade_app.rc.dash_financial_ratios
+
+    # Rightmost Fundamental Analysis sidebar must not be present
+    layout_str = repr(vtrade_app.app.layout)
+    assert "bbg-right-panel" not in layout_str
+    assert "fundamental-layout" not in layout_str
+    assert "bbg-center-panel" in layout_str
+
+def test_dash_financial_ratios_layout_and_callback():
+    from datetime import date, timedelta
+    import app as vtrade_app
+    from dash_components.dash_ratios import DashFinancialRatios
+
+    dfr = DashFinancialRatios()
+    assert len(dfr.ratio_keys) == 10
+    layout_repr = repr(dfr.layout())
+    for key, graph_id in dfr.ratio_graph_ids.items():
+        assert graph_id in layout_repr, f"Missing graph id {graph_id} for {key}"
+
+    # Exercise the registered plot_fundamental_ratios callback via Dash's test client
+    client = vtrade_app.app.server.test_client()
+    deps = client.get("/_dash-dependencies").get_json()
+    ratios_dep = next(
+        (d for d in deps if "financial-ratios-layout.style" in d["output"]),
+        None,
     )
+    assert ratios_dep is not None
+    outputs_meta = [
+        {"id": gid, "property": "figure"} for gid in dfr.ratio_graph_ids.values()
+    ] + [{"id": dfr.id_layout, "property": "style"}]
 
-    # 1. Test Liquidity Ratios
-    lr = fs.get_liquidity_ratios()
-    assert lr["current_ratio"] == 2.0
-    assert lr["quick_ratio"] == 1.75
-    assert lr["peer_current_ratio"] == 1.45
-    assert lr["peer_quick_ratio"] == 1.05
+    # None payload hides the layout and returns empty figures
+    none_resp = client.post(
+        "/_dash-update-component",
+        json={
+            "output": ratios_dep["output"],
+            "outputs": outputs_meta,
+            "inputs": [{"id": "fundamental-data-cache", "property": "data", "value": None}],
+            "changedPropIds": ["fundamental-data-cache.data"],
+        },
+    )
+    assert none_resp.status_code == 200
+    none_body = none_resp.get_json()["response"]
+    assert none_body["financial-ratios-layout"]["style"] == {"display": "none"}
 
-    # 2. Test Debt-to-Equity Gauge
-    gauge = fs.show_debt_to_equity_gauge()
-    assert gauge is not None
-    assert len(gauge.data) > 0
-    assert gauge.data[0].type == "indicator"
-    assert gauge.data[0].value == 1.0  # 1500M liabilities / 1500M equity
+    recent = (date.today() - timedelta(days=60)).strftime("%Y-%m-%d")
+    sample_payload = {
+        "balance_sheet": [
+            {
+                "current_assets": 200,
+                "current_liabilities": 100,
+                "inventory": 40,
+                "total_assets": 800,
+                "total_equity": 500,
+                "total_liabilities": 300,
+                "financial_facts": {"end_date": recent, "fiscal_period": "Q1"},
+            }
+        ],
+        "income_statement": [
+            {
+                "total_revenue": 1000,
+                "cost_of_revenue": 400,
+                "gross_profit": 600,
+                "operating_income": 250,
+                "net_income": 150,
+                "financial_facts": {"end_date": recent, "fiscal_period": "Q1"},
+            }
+        ],
+        "cash_flow": [],
+    }
+    ok_resp = client.post(
+        "/_dash-update-component",
+        json={
+            "output": ratios_dep["output"],
+            "outputs": outputs_meta,
+            "inputs": [{"id": "fundamental-data-cache", "property": "data", "value": sample_payload}],
+            "changedPropIds": ["fundamental-data-cache.data"],
+        },
+    )
+    assert ok_resp.status_code == 200
+    ok_body = ok_resp.get_json()["response"]
+    assert ok_body["financial-ratios-layout"]["style"] == {"display": "block"}
+    for graph_id in dfr.ratio_graph_ids.values():
+        assert len(ok_body[graph_id]["figure"]["data"]) >= 1
 
-    # 3. Test Quarterly Revenue Bars
-    rev_bars = fs.show_quarterly_revenue_bars()
-    assert rev_bars is not None
-    assert len(rev_bars.data) == 2  # Revenue & Net Income traces
-    assert rev_bars.data[0].name == "Revenue ($B)"
-    assert rev_bars.data[1].name == "Net Income ($B)"
 
-    # 4. Test Earnings Dates
-    dates = fs.get_earnings_dates()
-    assert "2024-03-31" in dates
+def test_http_comm_accepts_non_json_content_type():
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    mock_resp = MagicMock()
+    mock_resp.status = 200
+
+    async def fake_json(content_type=None):
+        assert content_type is None
+        return [{"Concept": "Revenue", "Value": 100}]
+
+    mock_resp.json = fake_json
+    mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
+    mock_resp.__aexit__ = AsyncMock(return_value=False)
+
+    mock_session = MagicMock()
+    mock_session.get = MagicMock(return_value=mock_resp)
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("utils.comm_interface.aiohttp.ClientSession", return_value=mock_session):
+        data = _run_coro(HttpComm.get("http://localhost:8005/AAPL"))
+        assert data == [{"Concept": "Revenue", "Value": 100}]
 
 
 def test_crossing_ma_with_bb_and_earnings_markers():
