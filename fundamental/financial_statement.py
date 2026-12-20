@@ -37,7 +37,7 @@ class FinancialStatement(BaseModel):
     industry_ratios: IndustryRatios | None = None
 
     _url: str = PrivateAttr(
-        default=os.getenv("FUNDAMENTAL_URL", "http://localhost:8005")
+        default=os.getenv("FUNDAMENTAL_URL", "http://fundamental:8005")
     )
     _data_fetcher: CommunicationInterface = PrivateAttr(default=None)
     _CUTOFF_YEARS = 5
