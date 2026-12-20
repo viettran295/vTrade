@@ -27,7 +27,14 @@ class RegisterCallbacks:
         self.dash_financial_ratios = DashFinancialRatios()
         self.fa = DashFundamentalAnalysis()
         self.checklist = DashChecklist()
-        self.tabs = DashTabs()
+        self.tabs = DashTabs(
+            x_ma=self.x_ma,
+            rsi=self.dash_rsi,
+            bb=self.dash_bb,
+            balance_sheet=self.dash_balance_sheet,
+            income_statement=self.dash_income_statement,
+            financial_ratios=self.dash_financial_ratios,
+        )
 
         self.not_display = {}, {"display": "none"}
         self.display = {"display": "block"}
@@ -316,27 +323,33 @@ class RegisterCallbacks:
             return self.not_display
 
     def register_fundamental_ratios(self):
+        ratio_keys = self.dash_financial_ratios.ratio_keys
+        outputs = [
+            Output(self.dash_financial_ratios.ratio_graph_ids[k], "figure")
+            for k in ratio_keys
+        ] + [Output(self.dash_financial_ratios.id_layout, "style")]
+
         @callback(
-            Output(self.dash_financial_ratios.id_financial_ratios_graph, "figure"),
-            Output(self.dash_financial_ratios.id_layout, "style"),
+            *outputs,
             Input(FUNDAMENTAL_DATA_CACHE_ID, "data"),
             prevent_initial_call=True,
         )
         def plot_fundamental_ratios(data):
+            empty = [{} for _ in ratio_keys] + [{"display": "none"}]
             try:
                 if data is not None:
                     validated_fs = self.financial_statement.model_validate(data)
-                    if validated_fs.balance_sheet or validated_fs.income_statement or validated_fs.industry_ratios:
-                        fig = validated_fs.show_financial_ratios()
-                        if fig is not None:
-                            return (
-                                fig,
-                                self.display,
-                            )
+                    if (
+                        validated_fs.balance_sheet
+                        or validated_fs.income_statement
+                        or validated_fs.industry_ratios
+                    ):
+                        figs = validated_fs.show_all_financial_ratios()
+                        return [figs.get(k) or {} for k in ratio_keys] + [self.display]
             except Exception as e:
                 logger.error(f"Error showing financial ratios: {e}")
-                return self.not_display
-            return self.not_display
+                return empty
+            return empty
 
     def register_fundamental_analysis_callbacks(self):
         @callback(

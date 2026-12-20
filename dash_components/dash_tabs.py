@@ -10,18 +10,26 @@ from .dash_ratios import DashFinancialRatios
 
 
 class DashTabs:
-    def __init__(self):
+    def __init__(
+        self,
+        x_ma=None,
+        rsi=None,
+        bb=None,
+        balance_sheet=None,
+        income_statement=None,
+        financial_ratios=None,
+    ):
         self.id_layout = "tabs-id"
         self.technical_analysis_id = "ta-id"
         self.fundamental_analysis_id = "fa-id"
 
-        self.x_ma = DashCrossingMA()
-        self.rsi = DashRSI()
-        self.bb = DashBollingerBands()
+        self.x_ma = x_ma or DashCrossingMA()
+        self.rsi = rsi or DashRSI()
+        self.bb = bb or DashBollingerBands()
 
-        self.balance_sheet = DashBalanceSheet()
-        self.income_statement = DashIncomeStatement()
-        self.financial_ratios = DashFinancialRatios()
+        self.balance_sheet = balance_sheet or DashBalanceSheet()
+        self.income_statement = income_statement or DashIncomeStatement()
+        self.financial_ratios = financial_ratios or DashFinancialRatios()
 
     def layout(self):
         # Bloomberg terminal tab style — inactive
@@ -86,17 +94,17 @@ class DashTabs:
                     label="Fundamental Analysis",
                     children=[
                         html.Div(style={"height": "6px", "backgroundColor": utils.colors["background"]}),
+                        self.financial_ratios.layout(),
+                        html.Div(style={
+                            "height": "1px", "backgroundColor": "#330f00",
+                            "margin": "8px 0",
+                        }),
                         self.balance_sheet.layout(),
                         html.Div(style={
                             "height": "1px", "backgroundColor": "#330f00",
                             "margin": "8px 0",
                         }),
                         self.income_statement.layout(),
-                        html.Div(style={
-                            "height": "1px", "backgroundColor": "#330f00",
-                            "margin": "8px 0",
-                        }),
-                        self.financial_ratios.layout(),
                         html.Div(style={"height": "12px"}),
                     ],
                     selected_style=tab_selected_style,

@@ -88,32 +88,13 @@ app.layout = html.Div(
                     className="bbg-sidebar",
                 ),
 
-                # Column 2: Center Interactive Chart Panel (width=6)
+                # Column 2: Center Interactive Chart (Technical & Fundamental Tabs)
                 dbc.Col(
                     [
-                        rc.x_ma.layout(),
-                        rc.dash_bb.layout(),
-                        rc.dash_rsi.layout(),
+                        rc.tabs.layout(),
                     ],
                     className="bbg-center-panel",
-                    width=8,
-                ),
-
-                # Column 3: Right Fundamental Analysis Intelligence Panel (width=4)
-                dbc.Col(
-                    [
-                        rc.fa.layout(),
-                        html.Div(
-                            [
-                                rc.dash_balance_sheet.layout(),
-                                rc.dash_income_statement.layout(),
-                                rc.dash_financial_ratios.layout(),
-                            ],
-                            style={"display": "none"},
-                        ),
-                    ],
-                    className="bbg-right-panel",
-                    width=2,
+                    width=10,
                 ),
             ],
         ),
@@ -166,24 +147,15 @@ def update_ticker_tape(_):
 def fetch_fundamental_data(_, search_stock):
     if search_stock:
         try:
-            logger.debug("Fetch financial statement and industry ratios")
+            logger.debug("Fetch financial statement from port 8005")
             fs = FinancialStatement()
             fs._data_fetcher = HttpComm
 
-            async def _fetch_all():
-                history_coro = fs.fetch_financial_statement(search_stock)
-                ratios_coro = fs.fetch_industry_ratios(search_stock)
-                return await asyncio.gather(history_coro, ratios_coro, return_exceptions=True)
+            async def _fetch():
+                return await fs.fetch_financial_statement(search_stock)
 
-            history_data, ratios_data = asyncio.run(_fetch_all())
-
-            payload = {}
-            if isinstance(history_data, dict):
-                payload.update(history_data)
-            if isinstance(ratios_data, dict):
-                payload["industry_ratios"] = ratios_data
-
-            return payload if payload else None
+            payload = asyncio.run(_fetch())
+            return payload if isinstance(payload, dict) else None
         except Exception as e:
             logger.error(f"Error fetching fundamental data: {e}")
             return None
@@ -195,7 +167,6 @@ rc.register_BB_plot_callback()
 rc.register_best_performance_MA()
 rc.register_best_performance_RSI()
 rc.register_best_performance_BB()
-rc.register_fundamental_analysis_callbacks()
 rc.register_fundamental_balance_sheet()
 rc.register_fundamental_income_statement()
 rc.register_fundamental_ratios()

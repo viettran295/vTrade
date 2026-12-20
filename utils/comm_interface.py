@@ -20,7 +20,7 @@ class HttpComm(CommunicationInterface):
                     endpoint, timeout=aiohttp.ClientTimeout(total=5)
                 ) as response:
                     if response.status == 200:
-                        data = await response.json()
+                        data = await response.json(content_type=None)
                         logger.debug(f"Received response from {endpoint}")
                         return data
                     else:

@@ -1,8 +1,10 @@
 from pydantic import BaseModel, PrivateAttr
 from enum import Enum
+from datetime import date, timedelta
 import plotly.graph_objects as go
 import numpy as np
 import os
+from collections import defaultdict
 
 from .balance_sheet import BalanceSheet
 from .cash_flow import CashFlow
@@ -35,25 +37,18 @@ class FinancialStatement(BaseModel):
     industry_ratios: IndustryRatios | None = None
 
     _url: str = PrivateAttr(
-        default=os.getenv("FUNDAMENTAL_URL", "http://fundamental:8001")
+        default=os.getenv("FUNDAMENTAL_URL", "http://localhost:8005")
     )
     _data_fetcher: CommunicationInterface = PrivateAttr(default=None)
+    _CUTOFF_YEARS = 5
 
     async def fetch_financial_statement(self, stock: str):
-        endpoint = self._url + "/" + stock + "/" + "history"
-        response = await self._data_fetcher.get(endpoint)
-        if response is not None:
-            return response
-        else:
+        """Fetch and parse flat SEC records from the new API."""
+        endpoint = self._url + "/" + stock
+        raw_records = await self._data_fetcher.get(endpoint)
+        if not raw_records or not isinstance(raw_records, list):
             return None
-
-    async def fetch_industry_ratios(self, stock: str):
-        endpoint = self._url + "/" + stock + "/" + "ratios"
-        response = await self._data_fetcher.get(endpoint)
-        if response is not None:
-            return response
-        else:
-            return None
+        return self._parse_records(raw_records)
 
     def show_balance_sheet(self) -> go.Figure | None:
         has_balance_sheet = self.balance_sheet is not None and len(self.balance_sheet) > 0
@@ -360,217 +355,103 @@ class FinancialStatement(BaseModel):
         )
         return fig
 
-    def show_financial_ratios(self) -> go.Figure | None:
-        if not self.balance_sheet and not self.income_statement and not self.industry_ratios:
+    def show_all_financial_ratios(self) -> dict[str, go.Figure | None]:
+        """Generate dedicated figures for all financial ratios."""
+        computed = self._compute_ratios(self._CUTOFF_YEARS)
+        return {
+            spec["key"]: self.show_ratio(spec["key"], series=computed.get(spec["key"], []))
+            for spec in self._ratio_specs()
+        }
+
+    def show_ratio(self, ratio_key: str, series: list[dict] | None = None) -> go.Figure | None:
+        """Build a chart for a single financial ratio."""
+        spec = next((s for s in self._ratio_specs() if s["key"] == ratio_key), None)
+        if spec is None:
             return None
 
-        # Build dates from balance_sheet (or income_statement if balance_sheet empty)
-        bs_by_date = {
-            item.financial_facts.end_date: item
-            for item in (self.balance_sheet or [])
-            if item.financial_facts and item.financial_facts.end_date
-        }
-        is_by_date = {
-            item.financial_facts.end_date: item
-            for item in (self.income_statement or [])
-            if item.financial_facts and item.financial_facts.end_date
-        }
-
-        all_dates = sorted(list(set(list(bs_by_date.keys()) + list(is_by_date.keys()))), reverse=True)
-        if not all_dates:
-            # Fallback if no dates in statements but industry ratios exist
-            categories = [
-                "Current Ratio",
-                "Quick Ratio",
-                "Debt Ratio",
-                "Equity Ratio",
-                "Gross Margin",
-                "Operating Margin",
-                "Net Margin",
-            ]
-            fig = go.Figure()
-            if self.industry_ratios:
-                ind_vals = [
-                    self.industry_ratios.current_ratio or 0.0,
-                    self.industry_ratios.quick_ratio or 0.0,
-                    self.industry_ratios.debt_ratio or 0.0,
-                    self.industry_ratios.equity_ratio or 0.0,
-                    self.industry_ratios.gross_profit_margin or 0.0,
-                    self.industry_ratios.operating_grofit_margin or 0.0,
-                    self.industry_ratios.net_grofit_margin or 0.0,
-                ]
-                fig.add_trace(
-                    go.Bar(
-                        x=categories,
-                        y=ind_vals,
-                        name="Industry Average",
-                        marker_color=PASTEL["yellow"],
-                    )
-                )
+        fig = go.Figure()
+        if not series:
             fig.update_layout(
                 template="plotly_dark",
-                title_text="Financial Ratios vs Industry Average",
-                barmode="group",
+                paper_bgcolor="#050505",
+                plot_bgcolor="#050505",
+                height=240,
+                margin=dict(l=40, r=15, t=32, b=30),
+                title=dict(
+                    text=spec["title"],
+                    font=dict(color="#ff6600", size=11, family="Courier Prime, monospace"),
+                    x=0.02,
+                ),
+                annotations=[
+                    dict(
+                        text="NO DATA",
+                        xref="paper",
+                        yref="paper",
+                        x=0.5,
+                        y=0.5,
+                        showarrow=False,
+                        font=dict(color="#666666", size=12, family="Courier Prime, monospace"),
+                    )
+                ],
             )
             return fig
 
-        # Compute company ratios for each reporting period
-        current_ratios = []
-        quick_ratios = []
-        debt_ratios = []
-        equity_ratios = []
-        gross_margins = []
-        operating_margins = []
-        net_margins = []
+        dates = [pt["date"] for pt in series]
+        vals = [pt["value"] for pt in series]
+        periods = [pt["period"] or "-" for pt in series]
+        unit = spec["unit"]
+        color = spec["color"]
 
-        for d in all_dates:
-            bs = bs_by_date.get(d)
-            inc = is_by_date.get(d)
-
-            # Liquidity & Solvency from Balance Sheet
-            cr = (
-                (bs.current_assets / bs.current_liabilities)
-                if (bs and bs.current_liabilities and bs.current_liabilities != 0)
-                else 0.0
-            )
-            qr = (
-                ((bs.current_assets - bs.inventory) / bs.current_liabilities)
-                if (bs and bs.current_liabilities and bs.current_liabilities != 0)
-                else 0.0
-            )
-            dr = (
-                (bs.total_liabilities / bs.total_assets)
-                if (bs and bs.total_assets and bs.total_assets != 0)
-                else 0.0
-            )
-            er = (
-                (bs.total_equity / bs.total_assets)
-                if (bs and bs.total_assets and bs.total_assets != 0)
-                else 0.0
-            )
-
-            # Profitability Margins from Income Statement
-            gpm = 0.0
-            opm = 0.0
-            npm = 0.0
-            if inc and inc.total_revenue and inc.total_revenue != 0:
-                if inc.gross_profit:
-                    gpm = inc.gross_profit / inc.total_revenue
-                elif inc.cost_of_revenue:
-                    gpm = (inc.total_revenue - inc.cost_of_revenue) / inc.total_revenue
-                if inc.operating_income:
-                    opm = inc.operating_income / inc.total_revenue
-                if inc.net_income:
-                    npm = inc.net_income / inc.total_revenue
-
-            current_ratios.append(round(cr, 2))
-            quick_ratios.append(round(qr, 2))
-            debt_ratios.append(round(dr, 2))
-            equity_ratios.append(round(er, 2))
-            gross_margins.append(round(gpm, 2))
-            operating_margins.append(round(opm, 2))
-            net_margins.append(round(npm, 2))
-
-        fig = go.Figure()
-
-        # Company traces (bars or lines per metric across time)
         fig.add_trace(
-            go.Bar(
-                x=all_dates,
-                y=current_ratios,
-                name="Current Ratio",
-                marker_color=PASTEL["mint"],
-                offsetgroup=0,
+            go.Scatter(
+                x=dates,
+                y=vals,
+                mode="lines+markers",
+                name=spec["title"],
+                line=dict(color=color, width=2),
+                marker=dict(color=color, size=6),
+                fill="tozeroy",
+                fillcolor="rgba(255, 102, 0, 0.06)" if color == "#ff6600" else "rgba(0, 204, 255, 0.05)",
+                customdata=periods,
+                hovertemplate=(
+                    "Date: %{x}<br>"
+                    "Period: %{customdata}<br>"
+                    f"Value: %{{y:.2f}}{unit}<extra></extra>"
+                ),
             )
         )
-        fig.add_trace(
-            go.Bar(
-                x=all_dates,
-                y=quick_ratios,
-                name="Quick Ratio",
-                marker_color=PASTEL["blue"],
-                offsetgroup=1,
-            )
-        )
-        fig.add_trace(
-            go.Bar(
-                x=all_dates,
-                y=debt_ratios,
-                name="Debt Ratio",
-                marker_color=PASTEL["peach"],
-                offsetgroup=2,
-            )
-        )
-        fig.add_trace(
-            go.Bar(
-                x=all_dates,
-                y=equity_ratio if (equity_ratio := equity_ratios) else [],
-                name="Equity Ratio",
-                marker_color=PASTEL["rose"],
-                offsetgroup=3,
-            )
-        )
-
-        # Industry benchmarks as comparison reference lines / points
-        if self.industry_ratios:
-            ind = self.industry_ratios
-            if ind.current_ratio is not None:
-                fig.add_trace(
-                    go.Scatter(
-                        x=all_dates,
-                        y=[round(ind.current_ratio, 2)] * len(all_dates),
-                        name=f"Ind. Avg Current Ratio ({ind.current_ratio:.2f})",
-                        mode="lines",
-                        line=dict(color=PASTEL["mint"], dash="dash", width=1),
-                    )
-                )
-            if ind.quick_ratio is not None:
-                fig.add_trace(
-                    go.Scatter(
-                        x=all_dates,
-                        y=[round(ind.quick_ratio, 2)] * len(all_dates),
-                        name=f"Ind. Avg Quick Ratio ({ind.quick_ratio:.2f})",
-                        mode="lines",
-                        line=dict(color=PASTEL["blue"], dash="dash", width=1),
-                    )
-                )
-            if ind.debt_ratio is not None:
-                fig.add_trace(
-                    go.Scatter(
-                        x=all_dates,
-                        y=[round(ind.debt_ratio, 2)] * len(all_dates),
-                        name=f"Ind. Avg Debt Ratio ({ind.debt_ratio:.2f})",
-                        mode="lines",
-                        line=dict(color=PASTEL["peach"], dash="dash", width=1),
-                    )
-                )
-            if ind.equity_ratio is not None:
-                fig.add_trace(
-                    go.Scatter(
-                        x=all_dates,
-                        y=[round(ind.equity_ratio, 2)] * len(all_dates),
-                        name=f"Ind. Avg Equity Ratio ({ind.equity_ratio:.2f})",
-                        mode="lines",
-                        line=dict(color=PASTEL["rose"], dash="dash", width=1),
-                    )
-                )
 
         fig.update_layout(
             template="plotly_dark",
-            title_text="Financial Ratios vs. Industry Average",
-            yaxis_title="Ratio Value",
-            barmode="group",
-            bargroupgap=0.1,
+            paper_bgcolor="#050505",
+            plot_bgcolor="#050505",
+            height=240,
+            margin=dict(l=45, r=15, t=34, b=30),
+            title=dict(
+                text=spec["title"],
+                font=dict(color="#ff6600", size=11, family="Courier Prime, monospace"),
+                x=0.02,
+            ),
             xaxis=dict(
                 type="category",
-                tickformat="%Y-%m-%d",
+                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
+                gridcolor="#1a0a00",
+                nticks=6,
             ),
+            yaxis=dict(
+                ticksuffix=unit,
+                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
+                gridcolor="#1a0a00",
+                zerolinecolor="#330f00",
+            ),
+            showlegend=bool(self.industry_ratios and spec["ind_attr"]),
             legend=dict(
                 orientation="h",
                 yanchor="bottom",
-                y=1.05,
-                xanchor="left",
-                x=0,
+                y=1.02,
+                xanchor="right",
+                x=1,
+                font=dict(color="#cccccc", size=9, family="Courier Prime, monospace"),
             ),
         )
         return fig
@@ -588,192 +469,284 @@ class FinancialStatement(BaseModel):
             for v in abs_vals
         ]
 
-    def get_liquidity_ratios(self) -> dict:
-        """Returns latest Current Ratio and Quick Ratio compared to peer median."""
-        cr_company = None
-        qr_company = None
+    @staticmethod
+    def _pick(values: list) -> int:
+        """Return first non-zero value from a list of raw concept values, or 0."""
+        for v in values:
+            if v is not None and v != 0:
+                return int(v)
+        return 0
 
-        if self.balance_sheet and len(self.balance_sheet) > 0:
-            # Sort or use latest item
-            latest_bs = self.balance_sheet[0]
-            if latest_bs.current_liabilities and latest_bs.current_liabilities != 0:
-                cr_company = round(latest_bs.current_assets / latest_bs.current_liabilities, 2)
-                qr_company = round((latest_bs.current_assets - latest_bs.inventory) / latest_bs.current_liabilities, 2)
+    def _parse_records(self, records: list) -> dict:
+        """
+        Convert flat list of SEC dicts into the structured payload
+        expected by FinancialStatement (balance_sheet, cash_flow, income_statement).
 
-        peer_cr = getattr(self.industry_ratios, "current_ratio", None) if self.industry_ratios else None
-        peer_qr = getattr(self.industry_ratios, "quick_ratio", None) if self.industry_ratios else None
-
-        return {
-            "current_ratio": cr_company,
-            "quick_ratio": qr_company,
-            "peer_current_ratio": round(peer_cr, 2) if peer_cr is not None else None,
-            "peer_quick_ratio": round(peer_qr, 2) if peer_qr is not None else None,
+        Each record has: CIK, Concept, EndDate, FiscalPeriod, Label, StartDate,
+                         StatementType, Ticker, Unit, Value.
+        """
+        # Bucket records: grouped[statement_type][(end_date, fiscal_period)][concept] = [values]
+        grouped: dict[str, dict[tuple, dict[str, list]]] = {
+            "balance_sheet": defaultdict(lambda: defaultdict(list)),
+            "income_statement": defaultdict(lambda: defaultdict(list)),
+            "cash_flow": defaultdict(lambda: defaultdict(list)),
         }
 
-    def get_earnings_dates(self) -> list[str]:
-        """Returns unique sorted list of quarterly SEC filing / statement end dates."""
-        dates = set()
-        if self.income_statement:
-            for item in self.income_statement:
-                if item.financial_facts and item.financial_facts.end_date:
-                    dates.add(item.financial_facts.end_date)
-        if self.balance_sheet:
-            for item in self.balance_sheet:
-                if item.financial_facts and item.financial_facts.end_date:
-                    dates.add(item.financial_facts.end_date)
-        return sorted(list(dates))
+        for rec in records:
+            st = rec.get("StatementType", "")
+            if st not in grouped:
+                continue
+            key = (rec.get("EndDate", ""), rec.get("FiscalPeriod", ""))
+            concept = rec.get("Concept", "")
+            value = rec.get("Value")
+            if value is not None:
+                grouped[st][key][concept].append(value)
 
-    def show_debt_to_equity_gauge(self) -> go.Figure | None:
-        """Generates a Bloomberg terminal-themed Debt-to-Equity gauge benchmarked against peer median."""
-        company_de = 0.0
-        if self.balance_sheet and len(self.balance_sheet) > 0:
-            latest = self.balance_sheet[0]
-            if latest.total_equity and latest.total_equity != 0:
-                company_de = round(latest.total_liabilities / latest.total_equity, 2)
-            elif latest.total_assets and latest.total_assets != 0:
-                company_de = round(latest.total_liabilities / latest.total_assets, 2)
-
-        peer_median = 1.0
-        if self.industry_ratios:
-            if self.industry_ratios.debt_to_equity_ratio:
-                peer_median = round(self.industry_ratios.debt_to_equity_ratio, 2)
-            elif self.industry_ratios.debt_ratio:
-                peer_median = round(self.industry_ratios.debt_ratio, 2)
-
-        max_val = max(3.0, round(max(company_de, peer_median) * 1.4, 1))
-
-        fig = go.Figure(
-            go.Indicator(
-                mode="gauge+number+delta",
-                value=company_de,
-                delta={
-                    "reference": peer_median,
-                    "position": "bottom",
-                    "relative": False,
-                    "valueformat": ".2f",
-                    "font": {"color": "#ff9933", "size": 13, "family": "Courier Prime, Courier New, monospace"},
+        # --- Balance Sheet ---
+        balance_sheet_list = []
+        for (end_date, fiscal_period), concepts in grouped["balance_sheet"].items():
+            if not end_date:
+                continue
+            # For balance sheet we prefer FY snapshots, then quarterly
+            balance_sheet_list.append({
+                "current_assets": self._pick(concepts.get("TotalCurrentAssets", [])),
+                "current_liabilities": self._pick(concepts.get("TotalCurrentLiabilities", [])),
+                "inventory": self._pick(concepts.get("Inventory", [])),
+                "total_assets": self._pick(concepts.get("TotalAssets", [])),
+                "total_equity": self._pick(concepts.get("TotalEquity", [])),
+                "total_liabilities": self._pick(concepts.get("TotalLiabilities", [])),
+                "financial_facts": {
+                    "accn": "",
+                    "start_date": "",
+                    "end_date": end_date,
+                    "filed_date": "",
+                    "fiscal_period": fiscal_period,
+                    "form_report": "",
+                    "frame": "",
                 },
-                number={
-                    "font": {"color": "#ff6600", "size": 28, "family": "Courier Prime, Courier New, monospace"},
-                    "valueformat": ".2f",
+            })
+
+        # --- Income Statement ---
+        income_statement_list = []
+        for (end_date, fiscal_period), concepts in grouped["income_statement"].items():
+            if not end_date:
+                continue
+            income_statement_list.append({
+                "cost_and_expense": 0,
+                "cost_and_expenses": 0,
+                "cost_of_revenue": self._pick(concepts.get("CostOfRevenue", [])),
+                "gross_profit": self._pick(concepts.get("GrossProfit", [])),
+                "net_income": self._pick(concepts.get("NetIncome", [])),
+                "operating_expense": self._pick(concepts.get("OperatingExpenses", [])),
+                "operating_income": self._pick(concepts.get("OperatingIncome", [])),
+                "total_revenue": self._pick(concepts.get("Revenue", [])),
+                "financial_facts": {
+                    "accn": "",
+                    "start_date": "",
+                    "end_date": end_date,
+                    "filed_date": "",
+                    "fiscal_period": fiscal_period,
+                    "form_report": "",
+                    "frame": "",
                 },
-                gauge={
-                    "axis": {
-                        "range": [0, max_val],
-                        "tickwidth": 1,
-                        "tickcolor": "#ff6600",
-                        "tickfont": {"color": "#888888", "size": 10, "family": "Courier Prime, monospace"},
-                    },
-                    "bar": {"color": "#ff6600", "thickness": 0.35},
-                    "bgcolor": "#0a0a0a",
-                    "borderwidth": 1,
-                    "bordercolor": "#330f00",
-                    "steps": [
-                        {"range": [0, max_val * 0.33], "color": "rgba(0, 204, 68, 0.15)"},
-                        {"range": [max_val * 0.33, max_val * 0.66], "color": "rgba(255, 153, 51, 0.15)"},
-                        {"range": [max_val * 0.66, max_val], "color": "rgba(255, 51, 51, 0.15)"},
-                    ],
-                    "threshold": {
-                        "line": {"color": "#00ccff", "width": 3},
-                        "thickness": 0.85,
-                        "value": peer_median,
-                    },
+            })
+
+        # --- Cash Flow ---
+        cash_flow_list = []
+        for (end_date, fiscal_period), concepts in grouped["cash_flow"].items():
+            if not end_date:
+                continue
+            cash_flow_list.append({
+                "end_cash_flow_position": self._pick(concepts.get("NetCashChange", [])),
+                "financing_cash_flow": self._pick(concepts.get("FinancingActivitiesCashFlow", [])),
+                "investing_cash_flow": self._pick(concepts.get("InvestingActivitiesCashFlow", [])),
+                "operating_cash_flow": self._pick(concepts.get("OperatingActivitiesCashFlow", [])),
+                "financial_facts": {
+                    "accn": "",
+                    "start_date": "",
+                    "end_date": end_date,
+                    "filed_date": "",
+                    "fiscal_period": fiscal_period,
+                    "form_report": "",
+                    "frame": "",
                 },
+            })
+
+        def _sort_desc(items: list[dict]) -> list[dict]:
+            return sorted(
+                items,
+                key=lambda x: (
+                    x["financial_facts"]["end_date"],
+                    1 if x["financial_facts"]["fiscal_period"] == "FY" else 0,
+                ),
+                reverse=True,
             )
-        )
 
-        fig.update_layout(
-            paper_bgcolor="#050505",
-            plot_bgcolor="#050505",
-            font=dict(family="Courier Prime, Courier New, monospace", color="#e8e8e8"),
-            margin=dict(l=25, r=25, t=10, b=10),
-            height=180,
-            annotations=[
-                dict(
-                    text=f"Peer Median: {peer_median:.2f}",
-                    x=0.5,
-                    y=0.0,
-                    xref="paper",
-                    yref="paper",
-                    showarrow=False,
-                    font=dict(color="#00ccff", size=10, family="Courier Prime, monospace"),
-                )
-            ],
-        )
-        return fig
+        return {
+            "balance_sheet": _sort_desc(balance_sheet_list),
+            "income_statement": _sort_desc(income_statement_list),
+            "cash_flow": _sort_desc(cash_flow_list),
+        }
 
-    def show_quarterly_revenue_bars(self) -> go.Figure | None:
-        """Generates a Bloomberg terminal-themed quarterly revenue bar chart."""
-        if not self.income_statement:
+    @staticmethod
+    def _cutoff_years(cutoff_years: int) -> str:
+        return (date.today() - timedelta(days=cutoff_years * 365 + 2)).strftime("%Y-%m-%d")
+
+    @staticmethod
+    def _dedupe_by_date(items: list | None, cutoff: str | None = None) -> dict:
+        """Map end_date -> statement item, preferring FY over quarterly on same date."""
+        by_date = {}
+        for item in items:
+            if not item.financial_facts or not item.financial_facts.end_date:
+                continue
+            d = item.financial_facts.end_date[:10]
+            if cutoff and d < cutoff:
+                continue
+            existing = by_date.get(d)
+            if existing is None or (
+                item.financial_facts.fiscal_period == "FY"
+                and existing.financial_facts.fiscal_period != "FY"
+            ):
+                by_date[d] = item
+        return by_date
+
+    @staticmethod
+    def _ratio_specs() -> list[dict]:
+        """Metadata and computation formulas for each individual financial ratio."""
+        def _gross_profit_margin(bs, inc):
+            if not inc or not inc.total_revenue:
+                return None
+            if inc.gross_profit:
+                return (inc.gross_profit / inc.total_revenue) * 100.0
+            if inc.cost_of_revenue:
+                return ((inc.total_revenue - inc.cost_of_revenue) / inc.total_revenue) * 100.0
             return None
 
-        # Sort chronologically by date
-        sorted_items = sorted(
-            [item for item in self.income_statement if item.financial_facts and item.financial_facts.end_date],
-            key=lambda x: x.financial_facts.end_date,
-        )
-
-        if not sorted_items:
-            return None
-
-        # Take last 8 quarters max for readability
-        recent_items = sorted_items[-8:]
-        dates = [
-            f"{item.financial_facts.fiscal_period or ''} {item.financial_facts.end_date[-5:]}"
-            if item.financial_facts.fiscal_period
-            else item.financial_facts.end_date
-            for item in recent_items
+        return [
+            {
+                "key": "current_ratio",
+                "title": "CURRENT RATIO (5Y)",
+                "unit": "x",
+                "color": "#ff6600",
+                "ind_attr": "current_ratio",
+                "ind_scale": 1.0,
+                "fn": lambda bs, inc: (bs.current_assets / bs.current_liabilities)
+                if (bs and bs.current_liabilities) else None,
+            },
+            {
+                "key": "quick_ratio",
+                "title": "QUICK RATIO (5Y)",
+                "unit": "x",
+                "color": "#00ccff",
+                "ind_attr": "quick_ratio",
+                "ind_scale": 1.0,
+                "fn": lambda bs, inc: ((bs.current_assets - bs.inventory) / bs.current_liabilities)
+                if (bs and bs.current_liabilities) else None,
+            },
+            {
+                "key": "debt_to_equity",
+                "title": "DEBT-TO-EQUITY RATIO (5Y)",
+                "unit": "x",
+                "color": "#ff9933",
+                "ind_attr": "debt_to_equity_ratio",
+                "ind_scale": 1.0,
+                "fn": lambda bs, inc: (bs.total_liabilities / bs.total_equity)
+                if (bs and bs.total_equity) else None,
+            },
+            {
+                "key": "debt_ratio",
+                "title": "DEBT RATIO (5Y)",
+                "unit": "x",
+                "color": "#ff5555",
+                "ind_attr": "debt_ratio",
+                "ind_scale": 1.0,
+                "fn": lambda bs, inc: (bs.total_liabilities / bs.total_assets)
+                if (bs and bs.total_assets) else None,
+            },
+            {
+                "key": "equity_ratio",
+                "title": "EQUITY RATIO (5Y)",
+                "unit": "x",
+                "color": "#00cc66",
+                "ind_attr": "equity_ratio",
+                "ind_scale": 1.0,
+                "fn": lambda bs, inc: (bs.total_equity / bs.total_assets)
+                if (bs and bs.total_assets) else None,
+            },
+            {
+                "key": "gross_margin",
+                "title": "GROSS PROFIT MARGIN (5Y)",
+                "unit": "%",
+                "color": "#A8E6CF",
+                "ind_attr": "gross_profit_margin",
+                "ind_scale": 100.0,
+                "fn": _gross_profit_margin,
+            },
+            {
+                "key": "operating_margin",
+                "title": "OPERATING MARGIN (5Y)",
+                "unit": "%",
+                "color": "#8EE0ED",
+                "ind_attr": "operating_grofit_margin",
+                "ind_scale": 100.0,
+                "fn": lambda bs, inc: (inc.operating_income / inc.total_revenue) * 100.0
+                if (inc and inc.total_revenue and inc.operating_income) else None,
+            },
+            {
+                "key": "net_margin",
+                "title": "NET PROFIT MARGIN (5Y)",
+                "unit": "%",
+                "color": "#D4B5FF",
+                "ind_attr": "net_grofit_margin",
+                "ind_scale": 100.0,
+                "fn": lambda bs, inc: (inc.net_income / inc.total_revenue) * 100.0
+                if (inc and inc.total_revenue and inc.net_income) else None,
+            },
+            {
+                "key": "roe",
+                "title": "RETURN ON EQUITY - ROE (5Y)",
+                "unit": "%",
+                "color": "#FFD8BE",
+                "ind_attr": None,
+                "ind_scale": 100.0,
+                "fn": lambda bs, inc: (inc.net_income / bs.total_equity) * 100.0
+                if (bs and inc and bs.total_equity and inc.net_income) else None,
+            },
+            {
+                "key": "roa",
+                "title": "RETURN ON ASSETS - ROA (5Y)",
+                "unit": "%",
+                "color": "#FFF5BA",
+                "ind_attr": None,
+                "ind_scale": 100.0,
+                "fn": lambda bs, inc: (inc.net_income / bs.total_assets) * 100.0
+                if (bs and inc and bs.total_assets and inc.net_income) else None,
+            },
         ]
-        revenues = [item.total_revenue / 1e9 if item.total_revenue else 0.0 for item in recent_items]
-        net_incomes = [item.net_income / 1e9 if item.net_income else 0.0 for item in recent_items]
 
-        fig = go.Figure()
-        fig.add_trace(
-            go.Bar(
-                x=dates,
-                y=revenues,
-                name="Revenue ($B)",
-                marker_color="#ff6600",
-                hovertemplate="%{x}<br>Revenue: $%{y:.2f}B<extra></extra>",
-            )
-        )
-        fig.add_trace(
-            go.Bar(
-                x=dates,
-                y=net_incomes,
-                name="Net Income ($B)",
-                marker_color="#00ccff",
-                hovertemplate="%{x}<br>Net Income: $%{y:.2f}B<extra></extra>",
-            )
-        )
+    def _compute_ratios(self, cutoff_years: int) -> dict[str, list[dict]]:
+        """Compute each financial ratio chronologically"""
+        cutoff = self._cutoff_years(cutoff_years)
+        bs_by_date = self._dedupe_by_date(self.balance_sheet, cutoff)
+        is_by_date = self._dedupe_by_date(self.income_statement, cutoff)
+        all_dates = sorted(set(bs_by_date.keys()) | set(is_by_date.keys()))
 
-        fig.update_layout(
-            template="plotly_dark",
-            paper_bgcolor="#050505",
-            plot_bgcolor="#050505",
-            barmode="group",
-            bargap=0.2,
-            bargroupgap=0.1,
-            margin=dict(l=35, r=10, t=10, b=25),
-            height=210,
-            xaxis=dict(
-                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
-                gridcolor="#1a0a00",
-            ),
-            yaxis=dict(
-                title=dict(text="$ Billions", font=dict(color="#888888", size=10)),
-                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
-                gridcolor="#1a0a00",
-            ),
-            legend=dict(
-                orientation="h",
-                yanchor="bottom",
-                y=1.02,
-                xanchor="right",
-                x=1,
-                font=dict(color="#e8e8e8", size=9, family="Courier Prime, monospace"),
-            ),
-        )
-        return fig
+        results: dict[str, list[dict]] = {spec["key"]: [] for spec in self._ratio_specs()}
+        for d in all_dates:
+            bs = bs_by_date.get(d)
+            inc = is_by_date.get(d)
+            period = ""
+            if bs and bs.financial_facts and bs.financial_facts.fiscal_period:
+                period = bs.financial_facts.fiscal_period
+            elif inc and inc.financial_facts and inc.financial_facts.fiscal_period:
+                period = inc.financial_facts.fiscal_period
 
-
+            for spec in self._ratio_specs():
+                val = spec["fn"](bs, inc)
+                if val is not None:
+                    results[spec["key"]].append({
+                        "date": d,
+                        "period": period,
+                        "value": round(val, 2),
+                    })
+        return results
