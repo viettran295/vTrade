@@ -62,14 +62,27 @@ class FinancialStatement(BaseModel):
         fig.update_layout(template="plotly_dark", xaxis_rangeslider_visible=False)
 
         if has_balance_sheet:
-            dates = [item.financial_facts.end_date for item in self.balance_sheet]
-            assets = [item.current_assets - item.inventory for item in self.balance_sheet]
-            inventory = [item.inventory for item in self.balance_sheet]
-            assets_plus_inventory = [a + i for a, i in zip(assets, inventory)]
-            liabilities = [item.current_liabilities for item in self.balance_sheet]
+            bs_by_date = self._dedupe_by_date(
+                self.balance_sheet, self._cutoff_years(self._CUTOFF_YEARS)
+            )
+            bs_items = [
+                bs_by_date[d]
+                for d in sorted(bs_by_date.keys())
+                if any([
+                    bs_by_date[d].current_assets,
+                    bs_by_date[d].inventory,
+                    bs_by_date[d].current_liabilities,
+                    bs_by_date[d].total_assets,
+                    bs_by_date[d].total_liabilities,
+                ])
+            ]
+            dates = [item.financial_facts.end_date[:10] for item in bs_items]
+            assets = [item.current_assets - item.inventory for item in bs_items]
+            inventory = [item.inventory for item in bs_items]
+            liabilities = [item.current_liabilities for item in bs_items]
 
-            total_assets = [item.total_assets for item in self.balance_sheet]
-            total_liabilities = [item.total_liabilities for item in self.balance_sheet]
+            total_assets = [item.total_assets for item in bs_items]
+            total_liabilities = [item.total_liabilities for item in bs_items]
 
             fig.add_trace(
                 go.Bar(
@@ -99,37 +112,49 @@ class FinancialStatement(BaseModel):
                     marker_color=PASTEL["peach"],
                     hovertemplate=hover_template,
                     name="Current liabilities",
-                    offsetgroup=0,
-                    base=assets_plus_inventory,
+                    offsetgroup=1,
                 ),
             )
             fig.add_trace(
                 go.Bar(
                     x=dates,
                     y=total_assets,
-                    marker_color=PASTEL["mint"],
+                    marker_color="#4ECDC4",
                     hovertemplate=hover_template,
                     name="Total assets",
-                    offsetgroup=1,
+                    offsetgroup=2,
                 ),
             )
             fig.add_trace(
                 go.Bar(
                     x=dates,
                     y=total_liabilities,
-                    marker_color=PASTEL["peach"],
+                    marker_color=PASTEL["rose"],
                     hovertemplate=hover_template,
                     name="Total liabilities",
-                    offsetgroup=1,
+                    offsetgroup=3,
                 ),
             )
 
         if has_cash_flow:
-            cf_dates = [item.financial_facts.end_date for item in self.cash_flow]
-            end_cash_flow = [item.end_cash_flow_position for item in self.cash_flow]
-            financing_cash_flow = [item.financing_cash_flow for item in self.cash_flow]
-            investing_cash_flow = [item.investing_cash_flow for item in self.cash_flow]
-            operating_cash_flow = [item.operating_cash_flow for item in self.cash_flow]
+            cf_by_date = self._dedupe_by_date(
+                self.cash_flow, self._cutoff_years(self._CUTOFF_YEARS)
+            )
+            cf_items = [
+                cf_by_date[d]
+                for d in sorted(cf_by_date.keys())
+                if any([
+                    cf_by_date[d].end_cash_flow_position,
+                    cf_by_date[d].financing_cash_flow,
+                    cf_by_date[d].investing_cash_flow,
+                    cf_by_date[d].operating_cash_flow,
+                ])
+            ]
+            cf_dates = [item.financial_facts.end_date[:10] for item in cf_items]
+            end_cash_flow = [item.end_cash_flow_position for item in cf_items]
+            financing_cash_flow = [item.financing_cash_flow for item in cf_items]
+            investing_cash_flow = [item.investing_cash_flow for item in cf_items]
+            operating_cash_flow = [item.operating_cash_flow for item in cf_items]
 
             fig.add_trace(
                 go.Scatter(
@@ -216,10 +241,26 @@ class FinancialStatement(BaseModel):
         if len(self.income_statement) == 0:
             return None
 
-        dates = [item.financial_facts.end_date for item in self.income_statement]
-        cost_of_revenues = [item.cost_of_revenue for item in self.income_statement]
-        operating_expenses = [item.operating_expense for item in self.income_statement]
-        total_revenue = [item.total_revenue for item in self.income_statement]
+        is_by_date = self._dedupe_by_date(
+            self.income_statement, self._cutoff_years(self._CUTOFF_YEARS)
+        )
+        is_items = [
+            is_by_date[d]
+            for d in sorted(is_by_date.keys())
+            if any([
+                is_by_date[d].cost_of_revenue,
+                is_by_date[d].operating_expense,
+                is_by_date[d].total_revenue,
+                is_by_date[d].net_income,
+            ])
+        ]
+        if not is_items:
+            return None
+
+        dates = [item.financial_facts.end_date[:10] for item in is_items]
+        cost_of_revenues = [item.cost_of_revenue for item in is_items]
+        operating_expenses = [item.operating_expense for item in is_items]
+        total_revenue = [item.total_revenue for item in is_items]
 
         hover_template = "%{y:$,.2f}"
         fig = go.Figure()
@@ -275,11 +316,27 @@ class FinancialStatement(BaseModel):
         if len(self.cash_flow) == 0:
             return None
 
-        dates = [item.financial_facts.end_date for item in self.cash_flow]
-        end_cash_flow = [item.end_cash_flow_position for item in self.cash_flow]
-        financing_cash_flow = [item.financing_cash_flow for item in self.cash_flow]
-        investing_cash_flow = [item.investing_cash_flow for item in self.cash_flow]
-        operating_cash_flow = [item.operating_cash_flow for item in self.cash_flow]
+        cf_by_date = self._dedupe_by_date(
+            self.cash_flow, self._cutoff_years(self._CUTOFF_YEARS)
+        )
+        cf_items = [
+            cf_by_date[d]
+            for d in sorted(cf_by_date.keys())
+            if any([
+                cf_by_date[d].end_cash_flow_position,
+                cf_by_date[d].financing_cash_flow,
+                cf_by_date[d].investing_cash_flow,
+                cf_by_date[d].operating_cash_flow,
+            ])
+        ]
+        if not cf_items:
+            return None
+
+        dates = [item.financial_facts.end_date[:10] for item in cf_items]
+        end_cash_flow = [item.end_cash_flow_position for item in cf_items]
+        financing_cash_flow = [item.financing_cash_flow for item in cf_items]
+        investing_cash_flow = [item.investing_cash_flow for item in cf_items]
+        operating_cash_flow = [item.operating_cash_flow for item in cf_items]
 
         hover_template = "%{y:$,.2f}"
         fig = go.Figure()
@@ -318,7 +375,7 @@ class FinancialStatement(BaseModel):
                 x=dates,
                 y=investing_cash_flow,
                 marker=dict(
-                    size=self._scale_sizes(financing_cash_flow),
+                    size=self._scale_sizes(investing_cash_flow),
                     sizemode="diameter",
                     line=dict(width=1, color="white"),
                 ),
@@ -333,7 +390,7 @@ class FinancialStatement(BaseModel):
                 y=operating_cash_flow,
                 marker_color=PASTEL["rose"],
                 marker=dict(
-                    size=self._scale_sizes(financing_cash_flow),
+                    size=self._scale_sizes(operating_cash_flow),
                     sizemode="diameter",
                     line=dict(width=1, color="white"),
                 ),
@@ -457,7 +514,9 @@ class FinancialStatement(BaseModel):
         return fig
 
     @staticmethod
-    def _scale_sizes(nums, min_size=8, max_size=40):
+    def _scale_sizes(nums, min_size=5, max_size=14):
+        if not nums:
+            return []
         abs_vals = np.abs(nums)
         if abs_vals.max() == abs_vals.min():
             return [min_size] * len(nums)
@@ -491,6 +550,11 @@ class FinancialStatement(BaseModel):
             "income_statement": defaultdict(lambda: defaultdict(list)),
             "cash_flow": defaultdict(lambda: defaultdict(list)),
         }
+        start_dates: dict[str, dict[tuple, dict[str, str]]] = {
+            "balance_sheet": {},
+            "income_statement": {},
+            "cash_flow": {},
+        }
 
         for rec in records:
             st = rec.get("StatementType", "")
@@ -501,20 +565,35 @@ class FinancialStatement(BaseModel):
             value = rec.get("Value")
             if value is not None:
                 grouped[st][key][concept].append(value)
+                sd = rec.get("StartDate", "")
+                if sd and concept not in start_dates[st].get(key, {}):
+                    start_dates[st].setdefault(key, {})[concept] = sd
+
+        def _pick_start_date(st: str, key: tuple, preferred_concepts: tuple[str, ...]) -> str:
+            sd_map = start_dates[st].get(key, {})
+            for c in preferred_concepts:
+                if c in sd_map:
+                    return sd_map[c]
+            return next(iter(sd_map.values()), "")
 
         # --- Balance Sheet ---
         balance_sheet_list = []
         for (end_date, fiscal_period), concepts in grouped["balance_sheet"].items():
             if not end_date:
                 continue
-            # For balance sheet we prefer FY snapshots, then quarterly
-            balance_sheet_list.append({
+            total_assets_val = self._pick(concepts.get("TotalAssets", []))
+            total_equity_val = self._pick(concepts.get("TotalEquity", []))
+            total_liabilities_val = self._pick(concepts.get("TotalLiabilities", []))
+            # Some filers (e.g. AMZN) omit TotalLiabilities XBRL tag; derive from Assets - Equity
+            if total_liabilities_val == 0 and total_assets_val > 0 and 0 < total_equity_val <= total_assets_val:
+                total_liabilities_val = total_assets_val - total_equity_val
+            entry = {
                 "current_assets": self._pick(concepts.get("TotalCurrentAssets", [])),
                 "current_liabilities": self._pick(concepts.get("TotalCurrentLiabilities", [])),
                 "inventory": self._pick(concepts.get("Inventory", [])),
-                "total_assets": self._pick(concepts.get("TotalAssets", [])),
-                "total_equity": self._pick(concepts.get("TotalEquity", [])),
-                "total_liabilities": self._pick(concepts.get("TotalLiabilities", [])),
+                "total_assets": total_assets_val,
+                "total_equity": total_equity_val,
+                "total_liabilities": total_liabilities_val,
                 "financial_facts": {
                     "accn": "",
                     "start_date": "",
@@ -524,14 +603,19 @@ class FinancialStatement(BaseModel):
                     "form_report": "",
                     "frame": "",
                 },
-            })
+            }
+            if any(
+                entry[k] != 0
+                for k in ("current_assets", "current_liabilities", "inventory", "total_assets", "total_equity", "total_liabilities")
+            ):
+                balance_sheet_list.append(entry)
 
         # --- Income Statement ---
         income_statement_list = []
         for (end_date, fiscal_period), concepts in grouped["income_statement"].items():
             if not end_date:
                 continue
-            income_statement_list.append({
+            entry = {
                 "cost_and_expense": 0,
                 "cost_and_expenses": 0,
                 "cost_of_revenue": self._pick(concepts.get("CostOfRevenue", [])),
@@ -542,39 +626,62 @@ class FinancialStatement(BaseModel):
                 "total_revenue": self._pick(concepts.get("Revenue", [])),
                 "financial_facts": {
                     "accn": "",
-                    "start_date": "",
+                    "start_date": _pick_start_date("income_statement", (end_date, fiscal_period), ("Revenue", "NetIncome")),
                     "end_date": end_date,
                     "filed_date": "",
                     "fiscal_period": fiscal_period,
                     "form_report": "",
                     "frame": "",
                 },
-            })
+            }
+            if any(
+                entry[k] != 0
+                for k in ("cost_of_revenue", "gross_profit", "net_income", "operating_expense", "operating_income", "total_revenue")
+            ):
+                income_statement_list.append(entry)
 
         # --- Cash Flow ---
         cash_flow_list = []
         for (end_date, fiscal_period), concepts in grouped["cash_flow"].items():
             if not end_date:
                 continue
-            cash_flow_list.append({
+            entry = {
                 "end_cash_flow_position": self._pick(concepts.get("NetCashChange", [])),
                 "financing_cash_flow": self._pick(concepts.get("FinancingActivitiesCashFlow", [])),
                 "investing_cash_flow": self._pick(concepts.get("InvestingActivitiesCashFlow", [])),
                 "operating_cash_flow": self._pick(concepts.get("OperatingActivitiesCashFlow", [])),
                 "financial_facts": {
                     "accn": "",
-                    "start_date": "",
+                    "start_date": _pick_start_date("cash_flow", (end_date, fiscal_period), ("OperatingActivitiesCashFlow", "NetCashChange")),
                     "end_date": end_date,
                     "filed_date": "",
                     "fiscal_period": fiscal_period,
                     "form_report": "",
                     "frame": "",
                 },
-            })
+            }
+            if any(
+                entry[k] != 0
+                for k in ("end_cash_flow_position", "financing_cash_flow", "investing_cash_flow", "operating_cash_flow")
+            ):
+                cash_flow_list.append(entry)
 
-        def _sort_desc(items: list[dict]) -> list[dict]:
+        def _dedupe_and_sort_desc(items: list[dict]) -> list[dict]:
+            by_date: dict[str, dict] = {}
+            for item in items:
+                d = item["financial_facts"]["end_date"][:10]
+                is_fy = item["financial_facts"]["fiscal_period"] == "FY"
+                nonzero_count = sum(1 for k, v in item.items() if k != "financial_facts" and v != 0)
+                existing = by_date.get(d)
+                if existing is None:
+                    by_date[d] = item
+                else:
+                    ex_fy = existing["financial_facts"]["fiscal_period"] == "FY"
+                    ex_nz = sum(1 for k, v in existing.items() if k != "financial_facts" and v != 0)
+                    if (is_fy and not ex_fy) or (is_fy == ex_fy and nonzero_count > ex_nz):
+                        by_date[d] = item
             return sorted(
-                items,
+                by_date.values(),
                 key=lambda x: (
                     x["financial_facts"]["end_date"],
                     1 if x["financial_facts"]["fiscal_period"] == "FY" else 0,
@@ -583,9 +690,9 @@ class FinancialStatement(BaseModel):
             )
 
         return {
-            "balance_sheet": _sort_desc(balance_sheet_list),
-            "income_statement": _sort_desc(income_statement_list),
-            "cash_flow": _sort_desc(cash_flow_list),
+            "balance_sheet": _dedupe_and_sort_desc(balance_sheet_list),
+            "income_statement": _dedupe_and_sort_desc(income_statement_list),
+            "cash_flow": _dedupe_and_sort_desc(cash_flow_list),
         }
 
     @staticmethod

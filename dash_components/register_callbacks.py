@@ -351,6 +351,36 @@ class RegisterCallbacks:
                 return empty
             return empty
 
+        @callback(
+            Output("fa-empty-state", "children"),
+            Output("fa-empty-state", "style"),
+            Input(FUNDAMENTAL_DATA_CACHE_ID, "data"),
+            State("search-stock", "value"),
+            prevent_initial_call=True,
+        )
+        def show_fundamental_empty_state(data, search_stock):
+            if data is None:
+                ticker = (search_stock or "").strip().upper()
+                msg = (
+                    f"⚠ NO FUNDAMENTAL DATA AVAILABLE FOR '{ticker}'"
+                    if ticker
+                    else "⚠ NO SECURITY SELECTED"
+                )
+                return msg, {
+                    "display": "block",
+                    "color": "#ff6600",
+                    "fontFamily": "Courier Prime, monospace",
+                    "fontSize": "14px",
+                    "fontWeight": "700",
+                    "letterSpacing": "2px",
+                    "textAlign": "center",
+                    "padding": "32px 16px",
+                    "margin": "16px",
+                    "backgroundColor": "#0a0a0a",
+                    "border": "1px solid #330f00",
+                }
+            return "", {"display": "none"}
+
     def register_fundamental_analysis_callbacks(self):
         @callback(
             Output(self.fa.current_ratio_val_id, "children"),

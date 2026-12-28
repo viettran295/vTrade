@@ -94,6 +94,10 @@ class DashTabs:
                     label="Fundamental Analysis",
                     children=[
                         html.Div(style={"height": "6px", "backgroundColor": utils.colors["background"]}),
+                        html.Div(
+                            id="fa-empty-state",
+                            style={"display": "none"},
+                        ),
                         self.financial_ratios.layout(),
                         html.Div(style={
                             "height": "1px", "backgroundColor": "#330f00",
