@@ -11,7 +11,7 @@ class DashIncomeStatement:
             id=self.id_layout,
             children=[
                 html.Div("■ INCOME STATEMENT — REVENUE / EARNINGS / MARGINS", style={
-                    "color": utils.colors["text"], "fontFamily": utils.font_mono, "fontSize": "10px",
+                    "color": utils.colors["text"], "fontFamily": utils.font_mono, "fontSize": "15px",
                     "fontWeight": "700", "letterSpacing": "3px",
                     "padding": "4px 12px", "backgroundColor": "#0a0a0a",
                     "borderLeft": f"3px solid {utils.colors["text"]}",

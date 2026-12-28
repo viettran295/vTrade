@@ -66,7 +66,7 @@ class DashFinancialRatios:
                                 "zIndex": "10",
                                 "color": "#888888",
                                 "cursor": "pointer",
-                                "fontSize": "13px",
+                                "fontSize": "14px",
                             },
                         ),
                         dbc.Tooltip(
@@ -75,7 +75,7 @@ class DashFinancialRatios:
                             placement="left",
                             style={
                                 "fontFamily": utils.font_mono,
-                                "fontSize": "11px",
+                                "fontSize": "13px",
                             },
                         ),
                         dcc.Graph(

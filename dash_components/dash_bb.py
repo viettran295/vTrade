@@ -16,7 +16,7 @@ class DashBollingerBands:
                     style={
                         "color": utils.colors["text"],
                         "fontFamily": utils.font_mono,
-                        "fontSize": "10px",
+                        "fontSize": "15px",
                         "fontWeight": "700",
                         "letterSpacing": "3px",
                         "padding": "4px 12px",
@@ -36,7 +36,7 @@ class DashBollingerBands:
                             n_clicks=0,
                             color="info",
                             outline=True,
-                            style={"fontFamily": utils.font_mono, "fontSize": "10px", "padding": "2px 8px", "textTransform": "uppercase"},
+                            style={"fontFamily": utils.font_mono, "fontSize": "12px", "padding": "2px 10px", "textTransform": "uppercase"},
                         ),
                     ],
                 ),

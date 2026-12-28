@@ -9,7 +9,7 @@ class DashChecklist:
         self.bb_val = "b_bands"
 
     def layout(self):
-        _item_style = {"color": utils.colors["text_secondary"], "fontSize": "12px", "fontFamily": utils.font_mono, "textTransform": "uppercase"}
+        _item_style = {"color": utils.colors["text_secondary"], "fontSize": "14px", "fontFamily": utils.font_mono, "textTransform": "uppercase"}
 
         return html.Div(
             children=[

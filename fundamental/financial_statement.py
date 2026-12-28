@@ -436,7 +436,7 @@ class FinancialStatement(BaseModel):
                 margin=dict(l=40, r=15, t=32, b=30),
                 title=dict(
                     text=spec["title"],
-                    font=dict(color="#ff6600", size=11, family="Courier Prime, monospace"),
+                    font=dict(color="#ff6600", size=13, family="Courier Prime, monospace"),
                     x=0.02,
                 ),
                 annotations=[
@@ -447,7 +447,7 @@ class FinancialStatement(BaseModel):
                         x=0.5,
                         y=0.5,
                         showarrow=False,
-                        font=dict(color="#666666", size=12, family="Courier Prime, monospace"),
+                        font=dict(color="#666666", size=14, family="Courier Prime, monospace"),
                     )
                 ],
             )
@@ -486,18 +486,18 @@ class FinancialStatement(BaseModel):
             margin=dict(l=45, r=15, t=34, b=30),
             title=dict(
                 text=spec["title"],
-                font=dict(color="#ff6600", size=11, family="Courier Prime, monospace"),
+                font=dict(color="#ff6600", size=13, family="Courier Prime, monospace"),
                 x=0.02,
             ),
             xaxis=dict(
                 type="category",
-                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
+                tickfont=dict(color="#888888", size=11, family="Courier Prime, monospace"),
                 gridcolor="#1a0a00",
                 nticks=6,
             ),
             yaxis=dict(
                 ticksuffix=unit,
-                tickfont=dict(color="#888888", size=9, family="Courier Prime, monospace"),
+                tickfont=dict(color="#888888", size=11, family="Courier Prime, monospace"),
                 gridcolor="#1a0a00",
                 zerolinecolor="#330f00",
             ),
@@ -508,7 +508,7 @@ class FinancialStatement(BaseModel):
                 y=1.02,
                 xanchor="right",
                 x=1,
-                font=dict(color="#cccccc", size=9, family="Courier Prime, monospace"),
+                font=dict(color="#cccccc", size=11, family="Courier Prime, monospace"),
             ),
         )
         return fig

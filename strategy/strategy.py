@@ -73,9 +73,9 @@ class Strategy(ABC):
 
         fig.add_annotation(
             text=(
-                f"<span style='color: #ff3333; font-size: 16px; font-weight: bold;'>⚠ NO DATA AVAILABLE</span><br><br>"
-                f"<span style='color: #ff6600; font-size: 13px; font-weight: bold;'>{header_text}</span><br><br>"
-                f"<span style='color: #888888; font-size: 11px; line-height: 1.6;'>{submessage}</span>"
+                f"<span style='color: #ff3333; font-size: 18px; font-weight: bold;'>⚠ NO DATA AVAILABLE</span><br><br>"
+                f"<span style='color: #ff6600; font-size: 15px; font-weight: bold;'>{header_text}</span><br><br>"
+                f"<span style='color: #888888; font-size: 13px; line-height: 1.6;'>{submessage}</span>"
             ),
             xref="paper",
             yref="paper",

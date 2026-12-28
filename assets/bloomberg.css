@@ -60,21 +60,21 @@ html, body, #react-entry-point {
   color: var(--bbg-orange, #ff6600);
   padding: 1px 5px;
   border: 1px solid var(--bbg-orange, #ff6600);
-  font-size: 10px;
+  font-size: 12px;
   margin-right: 1px;
 }
 .bbg-fnbar .fn-label,
 .bbg-fn-label,
 .fn-label {
   color: #000;
-  font-size: 10px;
+  font-size: 12px;
   margin-right: 8px;
 }
 .bbg-fnbar .fn-spacer { flex: 1; }
 .bbg-fnbar .fn-datetime,
 .fn-datetime {
   color: #000;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -107,7 +107,7 @@ html, body, #react-entry-point {
   margin-left: auto;
   display: flex;
   gap: 22px;
-  font-size: 11px;
+  font-size: 13px;
   font-family: var(--bbg-mono);
 }
 .bbg-ticker-strip .tick-sym  { color: #ff9933; font-weight: 700; }
@@ -172,7 +172,7 @@ html, body, #react-entry-point {
   display: flex;
   align-items: center;
   padding: 2px 12px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
   font-family: var(--bbg-mono);
@@ -191,7 +191,7 @@ input[type="number"],
   border-radius: 0 !important;
   color: #ff9933 !important;
   font-family: 'Courier Prime', 'Courier New', monospace !important;
-  font-size: 13px !important;
+  font-size: 14px !important;
   caret-color: #ff6600;
   outline: none !important;
   box-shadow: none !important;
@@ -200,7 +200,7 @@ input[type="text"]::placeholder,
 input[type="number"]::placeholder,
 .form-control::placeholder {
   color: #663300 !important;
-  font-size: 11px;
+  font-size: 13px;
 }
 input[type="text"]:focus,
 input[type="number"]:focus,
@@ -299,7 +299,7 @@ label, .form-label {
 h4 {
   color: #ff6600 !important;
   font-family: 'Courier Prime', 'Courier New', monospace !important;
-  font-size: 11px !important;
+  font-size: 14px !important;
   font-weight: 700 !important;
   letter-spacing: 2px !important;
   text-transform: uppercase !important;
@@ -358,7 +358,7 @@ h4 {
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  font-size: 12px;
+  font-size: 14px;
   font-family: var(--bbg-mono);
   letter-spacing: 0.5px;
   flex-shrink: 0;
@@ -443,7 +443,7 @@ h4 {
 
 .fa-header-title {
   color: var(--bbg-orange, #ff6600);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 2px;
   font-family: var(--bbg-mono);
@@ -452,7 +452,7 @@ h4 {
 .fa-ticker-badge {
   color: #000000;
   background: var(--bbg-orange, #ff6600);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 6px;
   letter-spacing: 1px;
@@ -461,7 +461,7 @@ h4 {
 
 .fa-sub-header {
   color: var(--bbg-orange-lt, #ff9933);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 1.5px;
   margin: 4px 0 2px 0;
@@ -490,7 +490,7 @@ h4 {
 
 .fa-card-title {
   color: var(--bbg-dim, #888888);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
   margin-bottom: 2px;
@@ -508,7 +508,7 @@ h4 {
 
 .fa-card-sub {
   color: var(--bbg-cyan, #00ccff);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.5px;
   font-family: var(--bbg-mono);

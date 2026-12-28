@@ -7,11 +7,11 @@ _label_style = {
     "textAlign": "center",
     "color": utils.colors["text"],
     "fontFamily": utils.font_mono,
-    "fontSize": "11px",
+    "fontSize": "12px",
     "fontWeight": "700",
     "letterSpacing": "1px",
     "marginRight": "6px",
-    "width": "150px",
+    "width": "165px",
     "textTransform": "uppercase",
 }
 
@@ -19,7 +19,7 @@ _input_style = {
     "textAlign": "center",
     "color": utils.colors["text"],
     "fontFamily": utils.font_mono,
-    "fontSize": "13px",
+    "fontSize": "14px",
     "backgroundColor": "#0a0a0a",
     "border": f"1px solid {utils.colors["text"]}",
     "borderRadius": "0",
@@ -30,7 +30,7 @@ _input_style = {
 _radio_style = {
     "color": utils.colors["text"],
     "fontFamily": utils.font_mono,
-    "fontSize": "12px",
+    "fontSize": "13px",
     "letterSpacing": "1px",
     "marginRight": "24px",
 }
@@ -56,7 +56,7 @@ class DashCrossingMA:
                     style={
                         "color": utils.colors["text"],
                         "fontFamily": utils.font_mono,
-                        "fontSize": "10px",
+                        "fontSize": "15px",
                         "fontWeight": "700",
                         "letterSpacing": "3px",
                         "padding": "4px 12px",
@@ -78,7 +78,7 @@ class DashCrossingMA:
                             style={
                                 "marginRight": "20px",
                                 "fontFamily": utils.font_mono,
-                                "fontSize": "11px",
+                                "fontSize": "12px",
                                 "textTransform": "uppercase",
                             },
                         ),
@@ -108,7 +108,7 @@ class DashCrossingMA:
                             labelStyle={
                                 "marginRight": "12px",
                                 "fontFamily": utils.font_mono,
-                                "fontSize": "12px",
+                                "fontSize": "13px",
                                 "color": utils.colors["text"],
                             },
                         ),
@@ -117,7 +117,7 @@ class DashCrossingMA:
                             children="Apply",
                             n_clicks=0,
                             color="success",
-                            style={"fontFamily": utils.font_mono, "fontSize": "11px", "textTransform": "uppercase"},
+                            style={"fontFamily": utils.font_mono, "fontSize": "12px", "textTransform": "uppercase"},
                         ),
                     ],
                     style={
