@@ -36,6 +36,7 @@ def test_dash_financial_ratios_layout_and_callback():
     layout_repr = repr(dfr.layout())
     for key, graph_id in dfr.ratio_graph_ids.items():
         assert graph_id in layout_repr, f"Missing graph id {graph_id} for {key}"
+        assert dfr.ratio_info_ids[key] in layout_repr, f"Missing info tooltip id for {key}"
 
     # Exercise the registered plot_fundamental_ratios callback via Dash's test client
     client = vtrade_app.app.server.test_client()
